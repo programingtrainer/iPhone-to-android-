@@ -3,20 +3,40 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 jobs:
   build:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Install XcodeGen and SVG renderer
+        run: |
+          brew install xcodegen librsvg
+      - name: Generate iOS app icon
+        run: |
+          mkdir -p Nexa/Assets.xcassets/AppIcon.appiconset
+          rsvg-convert -w 1024 -h 1024 NexaIcon.svg -o Nexa/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          cat > Nexa/Assets.xcassets/AppIcon.appiconset/Contents.json <<'JSON'
+          {
+            "images": [
+              {
+                "filename": "AppIcon.png",
+                "idiom": "universal",
+                "platform": "ios",
+                "size": "1024x1024"
+              }
+            ],
+            "info": { "author": "xcode", "version": 1 }
+          }
+          JSON
       - name: Generate Xcode project
         run: xcodegen generate
-      - name: Build iOS simulator app
-        run: xcodebuild -project Nexa.xcodeproj -scheme Nexa -sdk iphonesimulator -configuration Debug -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO build
-      - name: Upload iOS simulator build
+      - name: Build for real iPhone devices
+        run: |
+          xcodebuild -project Nexa.xcodeproj -scheme Nexa -sdk iphoneos -configuration Release -derivedDataPath build/Device CODE_SIGNING_ALLOWED=NO build
+      - name: Upload iPhone device app build
         uses: actions/upload-artifact@v4
         with:
-          name: nexa-ios-simulator-app
-          path: build/DerivedData/Build/Products/Debug-iphonesimulator/Nexa.app
+          name: nexa-ios-device-build-unsigned
+          path: build/Device/Build/Products/Release-iphoneos/Nexa.app
           if-no-files-found: error
