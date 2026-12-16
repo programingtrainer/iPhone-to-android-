@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#172554"/><stop offset="1" stop-color="#2563EB"/></linearGradient>
+ <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#67E8F9"/><stop offset="1" stop-color="#22D3EE"/></linearGradient>
+ <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#0F172A" flood-opacity=".24"/></filter>
+</defs>
+<rect width="1024" height="1024" rx="230" fill="url(#bg)"/>
+<g filter="url(#shadow)">
+ <path d="M210 280c0-64 52-116 116-116h372c64 0 116 52 116 116v250c0 64-52 116-116 116H500l-145 112v-112h-29c-64 0-116-52-116-116z" fill="#fff"/>
+ <path d="M310 375h404M310 475h300" fill="none" stroke="#CBD5E1" stroke-width="34" stroke-linecap="round"/>
+ <path d="M378 680c0-55 45-100 100-100h232c55 0 100 45 100 100v90c0 55-45 100-100 100H550l-110 86v-86h-62c-55 0-100-45-100-100z" fill="url(#accent)" stroke="#fff" stroke-width="22"/>
+ <path d="M510 650v158l64-48 64 48V650" fill="none" stroke="#0F2C68" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</svg>
