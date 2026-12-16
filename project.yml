@@ -1,0 +1,20 @@
+name: Nexa
+options:
+  bundleIdPrefix: com.nexa
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  Nexa:
+    type: application
+    platform: iOS
+    sources:
+      - path: Nexa
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nexa.messenger
+        PRODUCT_NAME: Nexa
+        SWIFT_VERSION: 5.9
+        INFOPLIST_KEY_CFBundleDisplayName: Nexa
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+        IPHONEOS_DEPLOYMENT_TARGET: 16.0
