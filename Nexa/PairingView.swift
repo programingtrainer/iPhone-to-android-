@@ -2,10 +2,12 @@ import SwiftUI
 import UIKit
 
 struct PairingView: View {
-    let onConnect: () -> Void
+    let onConnect: (String) -> Void
     @State private var mode = 0
     @State private var code = ""
-    @State private var generatedCode = "482 916"
+    @State private var generatedCode = ""
+    @State private var status = "Preparing secure device session…"
+    @State private var busy = false
     @State private var copied = false
     @State private var breathe = false
 
@@ -25,7 +27,7 @@ struct PairingView: View {
                         .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.96)), removal: .opacity))
                         HStack(spacing: 7) {
                             Image(systemName: "lock.shield.fill").foregroundStyle(Color(red: 36/255, green: 169/255, blue: 159/255))
-                            Text("Privacy-first design").foregroundStyle(NexaTheme.muted)
+                            Text(status).foregroundStyle(NexaTheme.muted)
                         }.font(.system(size: 11, weight: .medium))
                         Text("No accounts. No complicated setup. Just you two.")
                             .font(.system(size: 10)).foregroundStyle(NexaTheme.muted.opacity(0.72)).multilineTextAlignment(.center)
@@ -37,6 +39,44 @@ struct PairingView: View {
             .background(NexaTheme.canvas.ignoresSafeArea())
             .ignoresSafeArea(edges: .top)
         }
+        .task {
+            do { try await NexaAPI.shared.registerDevice(); status = "Ready to connect"; await refreshCode() }
+            catch { status = error.localizedDescription }
+        }
+        .task(id: generatedCode) {
+            guard !generatedCode.isEmpty else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                guard !Task.isCancelled, mode == 0 else { continue }
+                do {
+                    let result = try await NexaAPI.shared.pairingStatus(code: generatedCode)
+                    if result.status == "paired", let id = result.conversationId { onConnect(id); return }
+                    status = result.status == "expired" ? "Code expired. Create a new one." : "Waiting for the other device…"
+                } catch { status = error.localizedDescription }
+            }
+        }
+    }
+
+    @MainActor
+    private func refreshCode() async {
+        busy = true
+        defer { busy = false }
+        do {
+            let result = try await NexaAPI.shared.createPairingCode()
+            generatedCode = result.code
+            copied = false
+            status = "Waiting for the other device…"
+        } catch { status = error.localizedDescription }
+    }
+
+    @MainActor
+    private func claimCode() async {
+        busy = true
+        defer { busy = false }
+        do {
+            let conversationId = try await NexaAPI.shared.claim(code: code)
+            onConnect(conversationId)
+        } catch { status = error.localizedDescription }
     }
 
     private func hero(height: CGFloat) -> some View {
@@ -70,14 +110,14 @@ struct PairingView: View {
         VStack(spacing: 12) {
             Text("Connect another device").font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(NexaTheme.ink)
             Text("Share this one-time code with the person you trust.").font(.system(size: 12)).foregroundStyle(NexaTheme.muted).multilineTextAlignment(.center)
-            Text(generatedCode).font(.system(size: 34, weight: .bold, design: .rounded)).tracking(5).foregroundStyle(NexaTheme.violet).padding(.top, 9)
-            Text("DEMO CODE  ·  SERVER PAIRING NEXT").font(.system(size: 9, weight: .semibold)).tracking(1.2).foregroundStyle(NexaTheme.muted)
+            Text(generatedCode.isEmpty ? "------" : String(generatedCode.prefix(3)) + " " + String(generatedCode.suffix(3))).font(.system(size: 34, weight: .bold, design: .rounded)).tracking(5).foregroundStyle(NexaTheme.violet).padding(.top, 9)
+            Text(generatedCode.isEmpty ? "CREATING SECURE SERVER CODE" : "ONE-TIME CODE · EXPIRES IN 5 MINUTES").font(.system(size: 9, weight: .semibold)).tracking(1.2).foregroundStyle(NexaTheme.muted)
             HStack(spacing: 10) {
-                Button { UIPasteboard.general.string = generatedCode.replacingOccurrences(of: " ", with: ""); copied = true } label: {
+                Button { UIPasteboard.general.string = generatedCode; copied = true; status = "Code copied" } label: {
                     Label(copied ? "Copied" : "Copy code", systemImage: "doc.on.doc").font(.system(size: 13, weight: .semibold)).foregroundStyle(NexaTheme.ink).padding(.horizontal, 17).padding(.vertical, 13).background(NexaTheme.canvas, in: RoundedRectangle(cornerRadius: 13))
                 }
                 Button { generatedCode = String(format: "%03d %03d", Int.random(in: 100...999), Int.random(in: 100...999)); copied = false } label: {
-                    Text("New code").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 21).padding(.vertical, 13).background(NexaTheme.gradient, in: RoundedRectangle(cornerRadius: 13))
+                    Text(busy ? "Please wait…" : "New code").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 21).padding(.vertical, 13).background(NexaTheme.gradient, in: RoundedRectangle(cornerRadius: 13))
                 }
             }.padding(.top, 7)
         }.padding(22).frame(maxWidth: .infinity).background(.white, in: RoundedRectangle(cornerRadius: 24)).shadow(color: .black.opacity(0.035), radius: 20, y: 8)
@@ -88,7 +128,7 @@ struct PairingView: View {
             Text("Enter their code").font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(NexaTheme.ink)
             Text("Ask the other device to create a secure link.").font(.system(size: 12)).foregroundStyle(NexaTheme.muted).multilineTextAlignment(.center)
             TextField("•••  •••", text: $code).keyboardType(.numberPad).multilineTextAlignment(.center).font(.system(size: 28, weight: .bold, design: .rounded)).tracking(8).tint(NexaTheme.violet).padding(17).background(NexaTheme.canvas, in: RoundedRectangle(cornerRadius: 14)).onChange(of: code) { newValue in code = String(newValue.filter(\.isNumber).prefix(6)) }
-            Button(action: onConnect) { Text("Connect securely").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 16).background(NexaTheme.gradient, in: RoundedRectangle(cornerRadius: 15)) }.disabled(code.count != 6).opacity(code.count == 6 ? 1 : 0.55)
+            Button { Task { await claimCode() } } label: { Text(busy ? "Connecting…" : "Connect securely").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 16).background(NexaTheme.gradient, in: RoundedRectangle(cornerRadius: 15)) }.disabled(code.count != 6 || busy).opacity(code.count == 6 && !busy ? 1 : 0.55)
         }.padding(22).frame(maxWidth: .infinity).background(.white, in: RoundedRectangle(cornerRadius: 24)).shadow(color: .black.opacity(0.035), radius: 20, y: 8)
     }
 }
