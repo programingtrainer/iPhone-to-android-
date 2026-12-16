@@ -111,6 +111,15 @@ final class NexaAPI {
                 throw NexaAPIError.server("Could not upload attachment part \\(index + 1).")
             }
         }
+        var complete = URLRequest(url: NexaAPIConfig.baseURL.appending(path: "/v1/attachments/\\(initResult.attachmentId)/complete"))
+        complete.httpMethod = "POST"
+        if let token = loadToken() { complete.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization") }
+        complete.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        complete.httpBody = Data("{}".utf8)
+        let (_, completeResponse) = try await URLSession.shared.data(for: complete)
+        guard let completeHTTP = completeResponse as? HTTPURLResponse, (200...299).contains(completeHTTP.statusCode) else {
+            throw NexaAPIError.server("Attachment upload could not be completed.")
+        }
     }
 
     func downloadAttachment(_ message: NexaMessage) async throws -> Data {
