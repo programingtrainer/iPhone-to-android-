@@ -144,6 +144,12 @@ private struct DeviceListView: View {
             .background(NexaTheme.canvas.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .refreshable { onRefresh() }
+            .task {
+                while !Task.isCancelled {
+                    onRefresh()
+                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                }
+            }
             .alert("Rename device", isPresented: Binding(get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } })) {
                 TextField("Device name", text: $renameText)
                 Button("Save") { if let item = renameTarget { onRename(item, renameText) }; renameTarget = nil }
