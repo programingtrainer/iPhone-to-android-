@@ -37,6 +37,7 @@ struct NexaConversation: Decodable, Identifiable {
     var id: String { conversationId }
 }
 struct NexaConversationsResponse: Decodable { let conversations: [NexaConversation] }
+struct NexaActionResponse: Decodable {}
 struct NexaPeer: Decodable {
     let deviceId: String?
     let name: String
@@ -104,32 +105,32 @@ final class NexaAPI {
 
     func renameChatDevice(conversationId: String, name: String) async throws {
         try await registerDevice()
-        let _: [String: Bool] = try await send(path: "/v1/conversations/\(conversationId)/peer-alias", method: "PATCH", body: ["name": name])
+        let _: NexaActionResponse = try await send(path: "/v1/conversations/\(conversationId)/peer-alias", method: "PATCH", body: ["name": name])
     }
 
     func clearChat(conversationId: String) async throws {
         try await registerDevice()
-        let _: [String: Bool] = try await send(path: "/v1/conversations/\(conversationId)/clear", method: "POST", body: [String: String]())
+        let _: NexaActionResponse = try await send(path: "/v1/conversations/\(conversationId)/clear", method: "POST", body: [String: String]())
     }
 
     func removePairedDevice(conversationId: String) async throws {
         try await registerDevice()
-        let _: [String: Bool] = try await send(path: "/v1/conversations/\(conversationId)/device", method: "DELETE", body: Optional<Int>.none)
+        let _: NexaActionResponse = try await send(path: "/v1/conversations/\(conversationId)/device", method: "DELETE", body: Optional<Int>.none)
     }
 
     func editMessage(conversationId: String, messageId: String, text: String) async throws {
         try await registerDevice()
-        let _: [String: Bool] = try await send(path: "/v1/conversations/\(conversationId)/messages/\(messageId)", method: "PATCH", body: ["body": text])
+        let _: NexaActionResponse = try await send(path: "/v1/conversations/\(conversationId)/messages/\(messageId)", method: "PATCH", body: ["body": text])
     }
 
     func deleteMessage(conversationId: String, messageId: String) async throws {
         try await registerDevice()
-        let _: [String: Bool] = try await send(path: "/v1/conversations/\(conversationId)/messages/\(messageId)", method: "DELETE", body: Optional<Int>.none)
+        let _: NexaActionResponse = try await send(path: "/v1/conversations/\(conversationId)/messages/\(messageId)", method: "DELETE", body: Optional<Int>.none)
     }
 
     func markRead(conversationId: String) async throws {
         try await registerDevice()
-        let _: [String: Bool] = try await send(path: "/v1/conversations/\(conversationId)/read", method: "POST", body: [String: String]())
+        let _: NexaActionResponse = try await send(path: "/v1/conversations/\(conversationId)/read", method: "POST", body: [String: String]())
     }
 
     func signOut() {
