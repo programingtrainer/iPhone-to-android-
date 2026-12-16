@@ -116,9 +116,9 @@ struct PairingView: View {
                 Button { UIPasteboard.general.string = generatedCode; copied = true; status = "Code copied" } label: {
                     Label(copied ? "Copied" : "Copy code", systemImage: "doc.on.doc").font(.system(size: 13, weight: .semibold)).foregroundStyle(NexaTheme.ink).padding(.horizontal, 17).padding(.vertical, 13).background(NexaTheme.canvas, in: RoundedRectangle(cornerRadius: 13))
                 }
-                Button { generatedCode = String(format: "%03d %03d", Int.random(in: 100...999), Int.random(in: 100...999)); copied = false } label: {
+                Button { Task { await refreshCode() } } label: {
                     Text(busy ? "Please wait…" : "New code").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 21).padding(.vertical, 13).background(NexaTheme.gradient, in: RoundedRectangle(cornerRadius: 13))
-                }
+                }.disabled(generatedCode.isEmpty)
             }.padding(.top, 7)
         }.padding(22).frame(maxWidth: .infinity).background(.white, in: RoundedRectangle(cornerRadius: 24)).shadow(color: .black.opacity(0.035), radius: 20, y: 8)
     }
