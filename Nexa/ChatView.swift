@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ChatView: View {
     let conversationId: String
@@ -7,6 +8,9 @@ struct ChatView: View {
     @State private var messages: [NexaMessage] = []
     @State private var status = "Connecting…"
     @State private var sending = false
+    @State private var showingFilePicker = false
+    @State private var transferStatus: String?
+    @State private var shareURL: URL?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -33,7 +37,28 @@ struct ChatView: View {
                             let mine = message.senderDeviceId == NexaAPI.shared.deviceId
                             HStack {
                                 if mine { Spacer(minLength: 52) }
-                                Text(message.body).font(.system(size: 14)).foregroundStyle(mine ? .white : NexaTheme.ink).padding(.horizontal, 16).padding(.vertical, 12)
+                                VStack(alignment: .leading, spacing: 7) {
+                                    if let fileName = message.attachmentName, message.attachmentId != nil {
+                                        Label(fileName, systemImage: "paperclip").font(.system(size: 13, weight: .semibold)).foregroundStyle(mine ? .white : NexaTheme.ink)
+                                        Button {
+                                            Task {
+                                                do {
+                                                    let data = try await NexaAPI.shared.downloadAttachment(message)
+                                                    let safeName = fileName.replacingOccurrences(of: "/", with: "_")
+                                                    let url = FileManager.default.temporaryDirectory.appendingPathComponent(safeName)
+                                                    try data.write(to: url, options: .atomic)
+                                                    shareURL = url
+                                                    transferStatus = "Attachment downloaded"
+                                                } catch { transferStatus = error.localizedDescription }
+                                            }
+                                        } label: {
+                                            Label("Download", systemImage: "arrow.down.circle").font(.system(size: 12, weight: .semibold)).foregroundStyle(mine ? .white : NexaTheme.violet)
+                                        }
+                                        if let shareURL { ShareLink(item: shareURL) { Label("Share / Save", systemImage: "square.and.arrow.up").font(.system(size: 12)) } }
+                                    } else {
+                                        Text(message.body).font(.system(size: 14)).foregroundStyle(mine ? .white : NexaTheme.ink)
+                                    }
+                                }.padding(.horizontal, 16).padding(.vertical, 12)
                                     .background(mine ? AnyShapeStyle(NexaTheme.gradient) : AnyShapeStyle(.white), in: RoundedRectangle(cornerRadius: 18))
                                 if !mine { Spacer(minLength: 52) }
                             }.id(message.id).transition(.move(edge: .bottom).combined(with: .opacity))
@@ -45,7 +70,13 @@ struct ChatView: View {
                 }
             }
 
+            if let transferStatus {
+                Text(transferStatus).font(.system(size: 10)).foregroundStyle(NexaTheme.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 5)
+            }
             HStack(spacing: 10) {
+                Button { showingFilePicker = true } label: {
+                    Image(systemName: "plus").font(.system(size: 16, weight: .bold)).foregroundStyle(NexaTheme.violet).frame(width: 40, height: 40).background(NexaTheme.canvas, in: Circle())
+                }.disabled(sending)
                 TextField("Write a message...", text: $draft, axis: .vertical).lineLimit(1...4).font(.system(size: 14)).padding(.horizontal, 16).padding(.vertical, 12).background(NexaTheme.canvas, in: RoundedRectangle(cornerRadius: 22))
                 Button { Task { await send() } } label: {
                     Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(.white).frame(width: 42, height: 42).background(NexaTheme.gradient, in: Circle())
@@ -54,6 +85,25 @@ struct ChatView: View {
         }
         .background(NexaTheme.canvas.ignoresSafeArea())
         .preferredColorScheme(.light)
+        .fileImporter(isPresented: $showingFilePicker, allowedContentTypes: [.item], allowsMultipleSelection: false) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                Task {
+                    sending = true
+                    transferStatus = "Preparing attachment…"
+                    let accessed = url.startAccessingSecurityScopedResource()
+                    defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                    do {
+                        let data = try Data(contentsOf: url)
+                        try await NexaAPI.shared.uploadAttachment(conversationId: conversationId, name: url.lastPathComponent, mimeType: UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream", data: data)
+                        transferStatus = "Attachment sent"
+                    } catch { transferStatus = error.localizedDescription }
+                    sending = false
+                }
+            case .failure(let error): transferStatus = error.localizedDescription
+            }
+        }
         .task(id: conversationId) {
             var cursor: Int64 = 0
             var cursorId = ""
