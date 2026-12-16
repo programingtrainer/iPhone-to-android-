@@ -14,6 +14,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.nexa.messenger
         PRODUCT_NAME: Nexa
         SWIFT_VERSION: 5.9
+        GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Nexa
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         TARGETED_DEVICE_FAMILY: "1,2"
