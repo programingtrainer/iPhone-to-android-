@@ -25,7 +25,7 @@ struct PairingView: View {
                         .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.96)), removal: .opacity))
                         HStack(spacing: 7) {
                             Image(systemName: "lock.shield.fill").foregroundStyle(Color(red: 36/255, green: 169/255, blue: 159/255))
-                            Text("Your connection is protected").foregroundStyle(NexaTheme.muted)
+                            Text("Privacy-first design").foregroundStyle(NexaTheme.muted)
                         }.font(.system(size: 11, weight: .medium))
                         Text("No accounts. No complicated setup. Just you two.")
                             .font(.system(size: 10)).foregroundStyle(NexaTheme.muted.opacity(0.72)).multilineTextAlignment(.center)
@@ -71,7 +71,7 @@ struct PairingView: View {
             Text("Connect another device").font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(NexaTheme.ink)
             Text("Share this one-time code with the person you trust.").font(.system(size: 12)).foregroundStyle(NexaTheme.muted).multilineTextAlignment(.center)
             Text(generatedCode).font(.system(size: 34, weight: .bold, design: .rounded)).tracking(5).foregroundStyle(NexaTheme.violet).padding(.top, 9)
-            Text("EXPIRES IN 05:00  ·  ONE-TIME USE").font(.system(size: 9, weight: .semibold)).tracking(1.2).foregroundStyle(NexaTheme.muted)
+            Text("DEMO CODE  ·  SERVER PAIRING NEXT").font(.system(size: 9, weight: .semibold)).tracking(1.2).foregroundStyle(NexaTheme.muted)
             HStack(spacing: 10) {
                 Button { UIPasteboard.general.string = generatedCode.replacingOccurrences(of: " ", with: ""); copied = true } label: {
                     Label(copied ? "Copied" : "Copy code", systemImage: "doc.on.doc").font(.system(size: 13, weight: .semibold)).foregroundStyle(NexaTheme.ink).padding(.horizontal, 17).padding(.vertical, 13).background(NexaTheme.canvas, in: RoundedRectangle(cornerRadius: 13))
