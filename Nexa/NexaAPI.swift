@@ -32,12 +32,14 @@ enum NexaAPIError: Error, LocalizedError {
 final class NexaAPI {
     static let shared = NexaAPI()
     private let tokenKey = "com.nexa.messenger.device-token"
+    var deviceId: String? { UserDefaults.standard.string(forKey: "nexa.device_id") }
     private init() {}
 
     func registerDevice() async throws {
         if loadToken() != nil { return }
         let response: DeviceResponse = try await send(path: "/v1/devices", method: "POST", authenticated: false, body: Optional<Int>.none)
         saveToken(response.token)
+        UserDefaults.standard.set(response.deviceId, forKey: "nexa.device_id")
     }
 
     func createPairingCode() async throws -> CodeResponse {
