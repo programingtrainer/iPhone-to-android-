@@ -13,4 +13,10 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
       - name: Build iOS simulator app
-        run: xcodebuild -project Nexa.xcodeproj -scheme Nexa -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build
+        run: xcodebuild -project Nexa.xcodeproj -scheme Nexa -sdk iphonesimulator -configuration Debug -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO build
+      - name: Upload iOS simulator build
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexa-ios-simulator-app
+          path: build/DerivedData/Build/Products/Debug-iphonesimulator/Nexa.app
+          if-no-files-found: error
