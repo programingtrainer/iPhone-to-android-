@@ -1,5 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import UserNotifications
+import UIKit
 
 struct ChatView: View {
     let conversationId: String
@@ -11,6 +13,14 @@ struct ChatView: View {
     @State private var showingFilePicker = false
     @State private var transferStatus: String?
     @State private var shareURL: URL?
+    @State private var peer: NexaPeer?
+    @State private var editingMessage: NexaMessage?
+    @State private var editText = ""
+    @State private var showRename = false
+    @State private var renamedDevice = ""
+    @State private var showClearConfirm = false
+    @State private var showRemoveConfirm = false
+    @State private var notifiedMessageIDs = Set<String>()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -18,14 +28,18 @@ struct ChatView: View {
                 Button(action: onBack) { Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).foregroundStyle(NexaTheme.ink).frame(width: 30, height: 42) }
                 Circle().fill(Color(red: 232/255, green: 231/255, blue: 1)).frame(width: 42, height: 42).overlay(Image(systemName: "bubble.left.and.bubble.right.fill").foregroundStyle(NexaTheme.violet))
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Nexa chat").font(.system(size: 15, weight: .bold)).foregroundStyle(NexaTheme.ink)
+                    Text(peer?.name ?? "Nexa chat").font(.system(size: 15, weight: .bold)).foregroundStyle(NexaTheme.ink)
                     HStack(spacing: 5) {
-                        Circle().fill(status.hasPrefix("Connected") ? Color.green : Color.orange).frame(width: 6, height: 6)
+                        Circle().fill(peer?.online == 1 ? Color.green : Color.gray).frame(width: 6, height: 6)
                         Text(status).font(.system(size: 10)).foregroundStyle(NexaTheme.muted)
                     }
                 }
                 Spacer()
-                Image(systemName: "lock.fill").foregroundStyle(NexaTheme.violet)
+                Menu {
+                    Button("Rename chat", systemImage: "pencil") { renamedDevice = peer?.name ?? ""; showRename = true }
+                    Button("Delete chat history", systemImage: "trash") { showClearConfirm = true }
+                    Button("Remove paired device", systemImage: "person.crop.circle.badge.minus", role: .destructive) { showRemoveConfirm = true }
+                } label: { Image(systemName: "ellipsis.circle").font(.system(size: 19)).foregroundStyle(NexaTheme.violet) }
             }.padding(.horizontal, 17).padding(.vertical, 12).background(.white)
 
             Text("PRIVATE CHAT").font(.system(size: 9, weight: .semibold)).tracking(1.5).foregroundStyle(NexaTheme.muted.opacity(0.8)).padding(.top, 22)
@@ -38,7 +52,9 @@ struct ChatView: View {
                             HStack {
                                 if mine { Spacer(minLength: 52) }
                                 VStack(alignment: .leading, spacing: 7) {
-                                    if let fileName = message.attachmentName, message.attachmentId != nil {
+                                    if message.deletedAt != nil {
+                                        Text("This message was deleted").font(.system(size: 12)).italic().foregroundStyle(mine ? .white.opacity(0.75) : NexaTheme.muted)
+                                    } else if let fileName = message.attachmentName, message.attachmentId != nil {
                                         Label(fileName, systemImage: "paperclip").font(.system(size: 13, weight: .semibold)).foregroundStyle(mine ? .white : NexaTheme.ink)
                                         Button {
                                             Task {
@@ -55,11 +71,26 @@ struct ChatView: View {
                                             Label("Download", systemImage: "arrow.down.circle").font(.system(size: 12, weight: .semibold)).foregroundStyle(mine ? .white : NexaTheme.violet)
                                         }
                                         if let shareURL { ShareLink(item: shareURL) { Label("Share / Save", systemImage: "square.and.arrow.up").font(.system(size: 12)) } }
-                                    } else {
+                                    } else if message.deletedAt == nil {
                                         Text(message.body).font(.system(size: 14)).foregroundStyle(mine ? .white : NexaTheme.ink)
+                                    }
+                                    if mine && message.deletedAt == nil {
+                                        HStack(spacing: 3) {
+                                            if message.editedAt != nil { Text("Edited").font(.system(size: 9)) }
+                                            Text(message.readAt != nil ? "✓✓" : message.deliveredAt != nil ? "✓✓" : "✓")
+                                                .font(.system(size: 10)).foregroundStyle(message.readAt != nil ? NexaTheme.cyan : .white.opacity(0.72))
+                                        }.frame(maxWidth: .infinity, alignment: .trailing)
                                     }
                                 }.padding(.horizontal, 16).padding(.vertical, 12)
                                     .background(mine ? AnyShapeStyle(NexaTheme.gradient) : AnyShapeStyle(.white), in: RoundedRectangle(cornerRadius: 18))
+                                    .contextMenu {
+                                        if mine && message.deletedAt == nil {
+                                            Button("Edit message", systemImage: "pencil") { editingMessage = message; editText = message.body }
+                                            Button("Delete for everyone", systemImage: "trash", role: .destructive) {
+                                                Task { try? await NexaAPI.shared.deleteMessage(conversationId: conversationId, messageId: message.id) }
+                                            }
+                                        }
+                                    }
                                 if !mine { Spacer(minLength: 52) }
                             }.id(message.id).transition(.move(edge: .bottom).combined(with: .opacity))
                         }
@@ -105,24 +136,49 @@ struct ChatView: View {
             }
         }
         .task(id: conversationId) {
-            var cursor: Int64 = 0
-            var cursorId = ""
             while !Task.isCancelled {
                 do {
-                    let incoming = try await NexaAPI.shared.messages(conversationId: conversationId, after: cursor, afterId: cursorId)
-                    if !incoming.isEmpty {
-                        messages = (messages + incoming).reduce(into: [NexaMessage]()) { result, item in
-                            if !result.contains(where: { $0.id == item.id }) { result.append(item) }
-                        }.sorted { $0.createdAt < $1.createdAt }
-                        if let last = incoming.max(by: { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }) {
-                            cursor = last.createdAt
-                            cursorId = last.id
+                    async let incomingTask = NexaAPI.shared.messages(conversationId: conversationId, after: 0, afterId: "")
+                    async let peerTask = NexaAPI.shared.peerStatus(conversationId: conversationId)
+                    let incoming = try await incomingTask
+                    peer = try await peerTask
+                    let previous = Set(messages.map(\\.id))
+                    let newIncoming = incoming.filter { $0.senderDeviceId != NexaAPI.shared.deviceId && !previous.contains($0.id) && $0.deletedAt == nil }
+                    messages = incoming
+                    if incoming.contains(where: { $0.senderDeviceId != NexaAPI.shared.deviceId && $0.readAt == nil && $0.deletedAt == nil }) {
+                        try? await NexaAPI.shared.markRead(conversationId: conversationId)
+                    }
+                    status = peer?.online == 1 ? "Online" : (peer?.lastSeenAt ?? 0) > 0 ? "Last seen " + Date(timeIntervalSince1970: Double(peer!.lastSeenAt)/1000).formatted(date: .abbreviated, time: .shortened) : "Offline"
+                    if UIApplication.shared.applicationState != .active {
+                        for item in newIncoming where !notifiedMessageIDs.contains(item.id) {
+                            notifiedMessageIDs.insert(item.id)
+                            let content = UNMutableNotificationContent()
+                            content.title = "New message on Nexa"
+                            content.body = item.body.isEmpty ? (item.attachmentName ?? "New attachment") : item.body
+                            content.sound = .default
+                            let request = UNNotificationRequest(identifier: item.id, content: content, trigger: nil)
+                            try? await UNUserNotificationCenter.current().add(request)
                         }
                     }
-                    status = "Connected · syncing messages"
                 } catch { status = error.localizedDescription }
-                try? await Task.sleep(nanoseconds: 2_200_000_000)
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
             }
+        }
+        .alert("Rename chat", isPresented: $showRename) {
+            TextField("Device name", text: $renamedDevice)
+            Button("Save") { Task { try? await NexaAPI.shared.renameChatDevice(conversationId: conversationId, name: renamedDevice) } }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog("Delete all messages and files for both devices?", isPresented: $showClearConfirm, titleVisibility: .visible) {
+            Button("Delete chat history", role: .destructive) { Task { try? await NexaAPI.shared.clearChat(conversationId: conversationId); messages = [] } }
+        }
+        .confirmationDialog("Remove this paired device and delete this chat?", isPresented: $showRemoveConfirm, titleVisibility: .visible) {
+            Button("Remove device", role: .destructive) { Task { try? await NexaAPI.shared.removePairedDevice(conversationId: conversationId); onBack() } }
+        }
+        .alert("Edit message", isPresented: Binding(get: { editingMessage != nil }, set: { if !$0 { editingMessage = nil } })) {
+            TextField("Message", text: $editText)
+            Button("Save") { if let message = editingMessage { Task { try? await NexaAPI.shared.editMessage(conversationId: conversationId, messageId: message.id, text: editText) } }; editingMessage = nil }
+            Button("Cancel", role: .cancel) { editingMessage = nil }
         }
     }
 
