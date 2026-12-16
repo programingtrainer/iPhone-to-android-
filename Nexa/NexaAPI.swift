@@ -7,6 +7,11 @@ struct NexaMessage: Decodable, Identifiable {
     let clientMessageId: String
     let body: String
     let createdAt: Int64
+    let attachmentId: String?
+    let attachmentName: String?
+    let attachmentMimeType: String?
+    let attachmentSize: Int64?
+    let attachmentChunkCount: Int?
 }
 
 struct NexaPairingStatus: Decodable {
@@ -19,6 +24,7 @@ struct CodeResponse: Decodable { let code: String; let expiresAt: Int64; let exp
 struct ClaimResponse: Decodable { let conversationId: String }
 struct MessageResponse: Decodable { let message: NexaMessage }
 struct MessagesResponse: Decodable { let messages: [NexaMessage] }
+struct AttachmentInitResponse: Decodable { let attachmentId: String; let chunkSize: Int; let chunkCount: Int }
 
 enum NexaAPIError: Error, LocalizedError {
     case invalidResponse
@@ -69,6 +75,59 @@ final class NexaAPI {
         let payload: [String: String] = ["body": text, "clientMessageId": UUID().uuidString.replacingOccurrences(of: "-", with: "")]
         let result: MessageResponse = try await send(path: "/v1/conversations/\(conversationId)/messages", method: "POST", body: payload)
         return result.message
+    }
+
+    func uploadAttachment(conversationId: String, name: String, mimeType: String, data: Data) async throws {
+        guard !data.isEmpty && data.count <= 25 * 1024 * 1024 else { throw NexaAPIError.server("File must be 25 MB or smaller.") }
+        try await registerDevice()
+        let payload: [String: String] = [
+            "name": name, "mimeType": mimeType, "size": String(data.count),
+            "clientMessageId": UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        ]
+        let initBody: [String: Any] = ["name": name, "mimeType": mimeType, "size": data.count,
+                                       "clientMessageId": payload["clientMessageId"]!]
+        let initData = try JSONSerialization.data(withJSONObject: initBody)
+        var initRequest = URLRequest(url: NexaAPIConfig.baseURL.appending(path: "/v1/conversations/\\(conversationId)/attachments"))
+        initRequest.httpMethod = "POST"
+        initRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let token = loadToken() { initRequest.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization") }
+        initRequest.httpBody = initData
+        let (responseData, response) = try await URLSession.shared.data(for: initRequest)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            let message = (try? JSONDecoder().decode([String: String].self, from: responseData)["error"]) ?? "Attachment initialization failed."
+            throw NexaAPIError.server(message)
+        }
+        let initResult = try JSONDecoder().decode(AttachmentInitResponse.self, from: responseData)
+        for index in 0..<initResult.chunkCount {
+            let start = index * initResult.chunkSize
+            let end = min(data.count, start + initResult.chunkSize)
+            var request = URLRequest(url: NexaAPIConfig.baseURL.appending(path: "/v1/attachments/\\(initResult.attachmentId)/chunks/\\(index)"))
+            request.httpMethod = "PUT"
+            request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            if let token = loadToken() { request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization") }
+            request.httpBody = data.subdata(in: start..<end)
+            let (_, chunkResponse) = try await URLSession.shared.data(for: request)
+            guard let chunkHTTP = chunkResponse as? HTTPURLResponse, (200...299).contains(chunkHTTP.statusCode) else {
+                throw NexaAPIError.server("Could not upload attachment part \\(index + 1).")
+            }
+        }
+    }
+
+    func downloadAttachment(_ message: NexaMessage) async throws -> Data {
+        guard let id = message.attachmentId, let count = message.attachmentChunkCount else { throw NexaAPIError.invalidResponse }
+        try await registerDevice()
+        var result = Data()
+        for index in 0..<count {
+            var request = URLRequest(url: NexaAPIConfig.baseURL.appending(path: "/v1/attachments/\\(id)/chunks/\\(index)"))
+            request.httpMethod = "GET"
+            if let token = loadToken() { request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization") }
+            let (part, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                throw NexaAPIError.server("Could not download attachment part \\(index + 1).")
+            }
+            result.append(part)
+        }
+        return result
     }
 
     private func send<T: Decodable, Body: Encodable>(path: String, method: String, authenticated: Bool = true, body: Body?) async throws -> T {
