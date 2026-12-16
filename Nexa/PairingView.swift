@@ -87,7 +87,7 @@ struct PairingView: View {
         VStack(spacing: 13) {
             Text("Enter their code").font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(NexaTheme.ink)
             Text("Ask the other device to create a secure link.").font(.system(size: 12)).foregroundStyle(NexaTheme.muted).multilineTextAlignment(.center)
-            TextField("•••  •••", text: $code).keyboardType(.numberPad).multilineTextAlignment(.center).font(.system(size: 28, weight: .bold, design: .rounded)).tracking(8).tint(NexaTheme.violet).padding(17).background(NexaTheme.canvas, in: RoundedRectangle(cornerRadius: 14)).onChange(of: code) { code = String(code.filter(\.isNumber).prefix(6)) }
+            TextField("•••  •••", text: $code).keyboardType(.numberPad).multilineTextAlignment(.center).font(.system(size: 28, weight: .bold, design: .rounded)).tracking(8).tint(NexaTheme.violet).padding(17).background(NexaTheme.canvas, in: RoundedRectangle(cornerRadius: 14)).onChange(of: code) { newValue in code = String(newValue.filter(\.isNumber).prefix(6)) }
             Button(action: onConnect) { Text("Connect securely").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 16).background(NexaTheme.gradient, in: RoundedRectangle(cornerRadius: 15)) }.disabled(code.count != 6).opacity(code.count == 6 ? 1 : 0.55)
         }.padding(22).frame(maxWidth: .infinity).background(.white, in: RoundedRectangle(cornerRadius: 24)).shadow(color: .black.opacity(0.035), radius: 20, y: 8)
     }
