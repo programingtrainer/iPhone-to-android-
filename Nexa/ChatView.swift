@@ -142,7 +142,7 @@ struct ChatView: View {
                     async let peerTask = NexaAPI.shared.peerStatus(conversationId: conversationId)
                     let incoming = try await incomingTask
                     peer = try await peerTask
-                    let previous = Set(messages.map(\\.id))
+                    let previous = Set(messages.map(\.id))
                     let newIncoming = incoming.filter { $0.senderDeviceId != NexaAPI.shared.deviceId && !previous.contains($0.id) && $0.deletedAt == nil }
                     messages = incoming
                     if incoming.contains(where: { $0.senderDeviceId != NexaAPI.shared.deviceId && $0.readAt == nil && $0.deletedAt == nil }) {
