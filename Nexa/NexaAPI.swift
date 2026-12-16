@@ -14,11 +14,11 @@ struct NexaPairingStatus: Decodable {
     let conversationId: String?
 }
 
-private struct DeviceResponse: Decodable { let deviceId: String; let token: String }
-private struct CodeResponse: Decodable { let code: String; let expiresAt: Int64; let expiresInSeconds: Int }
-private struct ClaimResponse: Decodable { let conversationId: String }
-private struct MessageResponse: Decodable { let message: NexaMessage }
-private struct MessagesResponse: Decodable { let messages: [NexaMessage] }
+struct DeviceResponse: Decodable { let deviceId: String; let token: String }
+struct CodeResponse: Decodable { let code: String; let expiresAt: Int64; let expiresInSeconds: Int }
+struct ClaimResponse: Decodable { let conversationId: String }
+struct MessageResponse: Decodable { let message: NexaMessage }
+struct MessagesResponse: Decodable { let messages: [NexaMessage] }
 
 enum NexaAPIError: Error, LocalizedError {
     case invalidResponse
