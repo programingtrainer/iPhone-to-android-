@@ -58,9 +58,9 @@ final class NexaAPI {
         return result.conversationId
     }
 
-    func messages(conversationId: String, after: Int64 = 0) async throws -> [NexaMessage] {
+    func messages(conversationId: String, after: Int64 = 0, afterId: String = "") async throws -> [NexaMessage] {
         try await registerDevice()
-        let result: MessagesResponse = try await send(path: "/v1/conversations/\(conversationId)/messages?after=\(after)&limit=100", method: "GET", body: Optional<Int>.none)
+        let result: MessagesResponse = try await send(path: "/v1/conversations/\(conversationId)/messages?after=\(after)&afterId=\(afterId)&limit=100", method: "GET", body: Optional<Int>.none)
         return result.messages
     }
 
