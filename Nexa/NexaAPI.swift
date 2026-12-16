@@ -1,0 +1,109 @@
+import Foundation
+import Security
+
+struct NexaMessage: Decodable, Identifiable {
+    let id: String
+    let senderDeviceId: String
+    let clientMessageId: String
+    let body: String
+    let createdAt: Int64
+}
+
+struct NexaPairingStatus: Decodable {
+    let status: String
+    let conversationId: String?
+}
+
+private struct DeviceResponse: Decodable { let deviceId: String; let token: String }
+private struct CodeResponse: Decodable { let code: String; let expiresAt: Int64; let expiresInSeconds: Int }
+private struct ClaimResponse: Decodable { let conversationId: String }
+private struct MessageResponse: Decodable { let message: NexaMessage }
+private struct MessagesResponse: Decodable { let messages: [NexaMessage] }
+
+enum NexaAPIError: Error, LocalizedError {
+    case invalidResponse
+    case server(String)
+    var errorDescription: String? {
+        if case .server(let message) = self { return message }
+        return "The server returned an invalid response."
+    }
+}
+
+final class NexaAPI {
+    static let shared = NexaAPI()
+    private let tokenKey = "com.nexa.messenger.device-token"
+    private init() {}
+
+    func registerDevice() async throws {
+        if loadToken() != nil { return }
+        let response: DeviceResponse = try await send(path: "/v1/devices", method: "POST", authenticated: false, body: Optional<Int>.none)
+        saveToken(response.token)
+    }
+
+    func createPairingCode() async throws -> CodeResponse {
+        try await registerDevice()
+        return try await send(path: "/v1/pairing-codes", method: "POST", body: Optional<Int>.none)
+    }
+
+    func pairingStatus(code: String) async throws -> NexaPairingStatus {
+        try await registerDevice()
+        return try await send(path: "/v1/pairing-codes/status?code=\(code)", method: "GET", body: Optional<Int>.none)
+    }
+
+    func claim(code: String) async throws -> String {
+        try await registerDevice()
+        let result: ClaimResponse = try await send(path: "/v1/pairing-codes/claim", method: "POST", body: ["code": code])
+        return result.conversationId
+    }
+
+    func messages(conversationId: String, after: Int64 = 0) async throws -> [NexaMessage] {
+        try await registerDevice()
+        let result: MessagesResponse = try await send(path: "/v1/conversations/\(conversationId)/messages?after=\(after)&limit=100", method: "GET", body: Optional<Int>.none)
+        return result.messages
+    }
+
+    func sendMessage(conversationId: String, text: String) async throws -> NexaMessage {
+        try await registerDevice()
+        let payload: [String: String] = ["body": text, "clientMessageId": UUID().uuidString.replacingOccurrences(of: "-", with: "")]
+        let result: MessageResponse = try await send(path: "/v1/conversations/\(conversationId)/messages", method: "POST", body: payload)
+        return result.message
+    }
+
+    private func send<T: Decodable, Body: Encodable>(path: String, method: String, authenticated: Bool = true, body: Body?) async throws -> T {
+        var request = URLRequest(url: NexaAPIConfig.baseURL.appending(path: path))
+        request.httpMethod = method
+        request.timeoutInterval = 15
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let token = loadToken(), authenticated {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        if let body {
+            request.httpBody = try JSONEncoder().encode(body)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw NexaAPIError.invalidResponse }
+        guard (200...299).contains(http.statusCode) else {
+            let message = (try? JSONDecoder().decode([String: String].self, from: data)["error"]) ?? "Request failed (HTTP \(http.statusCode))."
+            throw NexaAPIError.server(message)
+        }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    private func saveToken(_ token: String) {
+        let data = Data(token.utf8)
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: tokenKey]
+        SecItemDelete(query as CFDictionary)
+        var insert = query
+        insert[kSecValueData as String] = data
+        insert[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(insert as CFDictionary, nil)
+    }
+
+    private func loadToken() -> String? {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: tokenKey, kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+}
