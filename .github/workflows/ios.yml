@@ -31,12 +31,34 @@ jobs:
           JSON
       - name: Generate Xcode project
         run: xcodegen generate
-      - name: Build for real iPhone devices
+      - name: Build for real iPhone and iPad devices
         run: |
+          set -euo pipefail
           xcodebuild -project Nexa.xcodeproj -scheme Nexa -sdk iphoneos -configuration Release -derivedDataPath build/Device CODE_SIGNING_ALLOWED=NO build
-      - name: Upload iPhone device app build
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP_PATH="$(find build/Device/Build/Products/Release-iphoneos -maxdepth 1 -type d -name '*.app' -print -quit)"
+          if [ -z "$APP_PATH" ]; then
+            echo "No .app bundle found in the iOS build output."
+            find build/Device/Build/Products/Release-iphoneos -maxdepth 2 -print || true
+            exit 1
+          fi
+          EXECUTABLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP_PATH/Info.plist")
+          if [ ! -f "$APP_PATH/$EXECUTABLE" ]; then
+            echo "Missing executable: $APP_PATH/$EXECUTABLE"
+            exit 1
+          fi
+          rm -rf Payload
+          mkdir Payload
+          ditto "$APP_PATH" "Payload/$(basename "$APP_PATH")"
+          ditto -c -k --sequesterRsrc --keepParent Payload Nexa-iOS-unsigned.ipa
+          echo "Packaged $(basename "$APP_PATH") as Nexa-iOS-unsigned.ipa"
+          ls -lh Nexa-iOS-unsigned.ipa
+          unzip -l Nexa-iOS-unsigned.ipa | head -40
+      - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
-          name: nexa-ios-device-build-unsigned
-          path: build/Device/Build/Products/Release-iphoneos/Nexa.app
+          name: nexa-ios-unsigned-ipa
+          path: Nexa-iOS-unsigned.ipa
           if-no-files-found: error
