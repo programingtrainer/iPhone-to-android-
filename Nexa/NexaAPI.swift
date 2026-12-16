@@ -12,6 +12,10 @@ struct NexaMessage: Decodable, Identifiable {
     let attachmentMimeType: String?
     let attachmentSize: Int64?
     let attachmentChunkCount: Int?
+    let editedAt: Int64?
+    let deletedAt: Int64?
+    let deliveredAt: Int64?
+    let readAt: Int64?
 }
 
 struct NexaPairingStatus: Decodable {
@@ -24,6 +28,22 @@ struct CodeResponse: Decodable { let code: String; let expiresAt: Int64; let exp
 struct ClaimResponse: Decodable { let conversationId: String }
 struct MessageResponse: Decodable { let message: NexaMessage }
 struct MessagesResponse: Decodable { let messages: [NexaMessage] }
+struct NexaConversation: Decodable, Identifiable {
+    let conversationId: String
+    let peerDeviceId: String
+    let peerName: String
+    let lastSeenAt: Int64
+    let online: Int
+    var id: String { conversationId }
+}
+struct NexaConversationsResponse: Decodable { let conversations: [NexaConversation] }
+struct NexaPeer: Decodable {
+    let deviceId: String?
+    let name: String
+    let lastSeenAt: Int64
+    let online: Int
+}
+struct NexaPeerResponse: Decodable { let peer: NexaPeer? }
 struct AttachmentInitResponse: Decodable { let attachmentId: String; let chunkSize: Int; let chunkCount: Int }
 
 enum NexaAPIError: Error, LocalizedError {
@@ -68,6 +88,55 @@ final class NexaAPI {
         try await registerDevice()
         let result: MessagesResponse = try await send(path: "/v1/conversations/\(conversationId)/messages?after=\(after)&afterId=\(afterId)&limit=100", method: "GET", body: Optional<Int>.none)
         return result.messages
+    }
+
+    func conversations() async throws -> [NexaConversation] {
+        try await registerDevice()
+        let result: NexaConversationsResponse = try await send(path: "/v1/conversations", method: "GET", body: Optional<Int>.none)
+        return result.conversations
+    }
+
+    func peerStatus(conversationId: String) async throws -> NexaPeer? {
+        try await registerDevice()
+        let result: NexaPeerResponse = try await send(path: "/v1/conversations/\(conversationId)/status", method: "GET", body: Optional<Int>.none)
+        return result.peer
+    }
+
+    func renameChatDevice(conversationId: String, name: String) async throws {
+        try await registerDevice()
+        let _: [String: Bool] = try await send(path: "/v1/conversations/\(conversationId)/peer-alias", method: "PATCH", body: ["name": name])
+    }
+
+    func clearChat(conversationId: String) async throws {
+        try await registerDevice()
+        let _: [String: Bool] = try await send(path: "/v1/conversations/\(conversationId)/clear", method: "POST", body: [String: String]())
+    }
+
+    func removePairedDevice(conversationId: String) async throws {
+        try await registerDevice()
+        let _: [String: Bool] = try await send(path: "/v1/conversations/\(conversationId)/device", method: "DELETE", body: Optional<Int>.none)
+    }
+
+    func editMessage(conversationId: String, messageId: String, text: String) async throws {
+        try await registerDevice()
+        let _: [String: Bool] = try await send(path: "/v1/conversations/\(conversationId)/messages/\(messageId)", method: "PATCH", body: ["body": text])
+    }
+
+    func deleteMessage(conversationId: String, messageId: String) async throws {
+        try await registerDevice()
+        let _: [String: Bool] = try await send(path: "/v1/conversations/\(conversationId)/messages/\(messageId)", method: "DELETE", body: Optional<Int>.none)
+    }
+
+    func markRead(conversationId: String) async throws {
+        try await registerDevice()
+        let _: [String: Bool] = try await send(path: "/v1/conversations/\(conversationId)/read", method: "POST", body: [String: String]())
+    }
+
+    func signOut() {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: tokenKey]
+        SecItemDelete(query as CFDictionary)
+        UserDefaults.standard.removeObject(forKey: "nexa.device_id")
+        UserDefaults.standard.removeObject(forKey: "nexa.conversation_id")
     }
 
     func sendMessage(conversationId: String, text: String) async throws -> NexaMessage {
