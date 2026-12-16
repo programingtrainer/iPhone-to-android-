@@ -13,7 +13,7 @@ struct ChatView: View {
                 Circle().fill(Color(red: 232/255, green: 231/255, blue: 1)).frame(width: 42, height: 42).overlay(Text("A").font(.system(size: 17, weight: .bold)).foregroundStyle(NexaTheme.violet))
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Alex's device").font(.system(size: 15, weight: .bold)).foregroundStyle(NexaTheme.ink)
-                    HStack(spacing: 5) { Circle().fill(Color(red: 54/255, green: 198/255, blue: 154/255)).frame(width: 6, height: 6); Text("Connected · secure session").font(.system(size: 10)).foregroundStyle(NexaTheme.muted) }
+                    HStack(spacing: 5) { Circle().fill(Color(red: 54/255, green: 198/255, blue: 154/255)).frame(width: 6, height: 6); Text("Preview · local demo").font(.system(size: 10)).foregroundStyle(NexaTheme.muted) }
                 }
                 Spacer(); Image(systemName: "lock.fill").foregroundStyle(NexaTheme.violet)
             }.padding(.horizontal, 17).padding(.vertical, 12).background(.white)
