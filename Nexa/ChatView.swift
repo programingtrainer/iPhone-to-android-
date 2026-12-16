@@ -56,14 +56,18 @@ struct ChatView: View {
         .preferredColorScheme(.light)
         .task(id: conversationId) {
             var cursor: Int64 = 0
+            var cursorId = ""
             while !Task.isCancelled {
                 do {
-                    let incoming = try await NexaAPI.shared.messages(conversationId: conversationId, after: cursor)
+                    let incoming = try await NexaAPI.shared.messages(conversationId: conversationId, after: cursor, afterId: cursorId)
                     if !incoming.isEmpty {
                         messages = (messages + incoming).reduce(into: [NexaMessage]()) { result, item in
                             if !result.contains(where: { $0.id == item.id }) { result.append(item) }
                         }.sorted { $0.createdAt < $1.createdAt }
-                        cursor = max(cursor, incoming.map(\.createdAt).max() ?? cursor)
+                        if let last = incoming.max(by: { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }) {
+                            cursor = last.createdAt
+                            cursorId = last.id
+                        }
                     }
                     status = "Connected · syncing messages"
                 } catch { status = error.localizedDescription }
