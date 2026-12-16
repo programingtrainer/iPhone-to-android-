@@ -87,10 +87,10 @@ final class NexaAPI {
         let initBody: [String: Any] = ["name": name, "mimeType": mimeType, "size": data.count,
                                        "clientMessageId": payload["clientMessageId"]!]
         let initData = try JSONSerialization.data(withJSONObject: initBody)
-        var initRequest = URLRequest(url: NexaAPIConfig.baseURL.appending(path: "/v1/conversations/\\(conversationId)/attachments"))
+        var initRequest = URLRequest(url: NexaAPIConfig.baseURL.appending(path: "/v1/conversations/\(conversationId)/attachments"))
         initRequest.httpMethod = "POST"
         initRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let token = loadToken() { initRequest.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization") }
+        if let token = loadToken() { initRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         initRequest.httpBody = initData
         let (responseData, response) = try await URLSession.shared.data(for: initRequest)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
@@ -101,19 +101,19 @@ final class NexaAPI {
         for index in 0..<initResult.chunkCount {
             let start = index * initResult.chunkSize
             let end = min(data.count, start + initResult.chunkSize)
-            var request = URLRequest(url: NexaAPIConfig.baseURL.appending(path: "/v1/attachments/\\(initResult.attachmentId)/chunks/\\(index)"))
+            var request = URLRequest(url: NexaAPIConfig.baseURL.appending(path: "/v1/attachments/\(initResult.attachmentId)/chunks/\(index)"))
             request.httpMethod = "PUT"
             request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-            if let token = loadToken() { request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization") }
+            if let token = loadToken() { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
             request.httpBody = data.subdata(in: start..<end)
             let (_, chunkResponse) = try await URLSession.shared.data(for: request)
             guard let chunkHTTP = chunkResponse as? HTTPURLResponse, (200...299).contains(chunkHTTP.statusCode) else {
-                throw NexaAPIError.server("Could not upload attachment part \\(index + 1).")
+                throw NexaAPIError.server("Could not upload attachment part \(index + 1).")
             }
         }
-        var complete = URLRequest(url: NexaAPIConfig.baseURL.appending(path: "/v1/attachments/\\(initResult.attachmentId)/complete"))
+        var complete = URLRequest(url: NexaAPIConfig.baseURL.appending(path: "/v1/attachments/\(initResult.attachmentId)/complete"))
         complete.httpMethod = "POST"
-        if let token = loadToken() { complete.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization") }
+        if let token = loadToken() { complete.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         complete.setValue("application/json", forHTTPHeaderField: "Content-Type")
         complete.httpBody = Data("{}".utf8)
         let (_, completeResponse) = try await URLSession.shared.data(for: complete)
@@ -127,12 +127,12 @@ final class NexaAPI {
         try await registerDevice()
         var result = Data()
         for index in 0..<count {
-            var request = URLRequest(url: NexaAPIConfig.baseURL.appending(path: "/v1/attachments/\\(id)/chunks/\\(index)"))
+            var request = URLRequest(url: NexaAPIConfig.baseURL.appending(path: "/v1/attachments/\(id)/chunks/\(index)"))
             request.httpMethod = "GET"
-            if let token = loadToken() { request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization") }
+            if let token = loadToken() { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
             let (part, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-                throw NexaAPIError.server("Could not download attachment part \\(index + 1).")
+                throw NexaAPIError.server("Could not download attachment part \(index + 1).")
             }
             result.append(part)
         }
