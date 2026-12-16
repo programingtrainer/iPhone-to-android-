@@ -55,14 +55,15 @@ struct ChatView: View {
         .background(NexaTheme.canvas.ignoresSafeArea())
         .preferredColorScheme(.light)
         .task(id: conversationId) {
+            var cursor: Int64 = 0
             while !Task.isCancelled {
                 do {
-                    let cursor = messages.map(\.createdAt).max() ?? 0
                     let incoming = try await NexaAPI.shared.messages(conversationId: conversationId, after: cursor)
                     if !incoming.isEmpty {
                         messages = (messages + incoming).reduce(into: [NexaMessage]()) { result, item in
                             if !result.contains(where: { $0.id == item.id }) { result.append(item) }
                         }.sorted { $0.createdAt < $1.createdAt }
+                        cursor = max(cursor, incoming.map(\.createdAt).max() ?? cursor)
                     }
                     status = "Connected · syncing messages"
                 } catch { status = error.localizedDescription }
